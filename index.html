@@ -150,6 +150,10 @@ const TIP_JAR_URL = ""; // Paste a Venmo, PayPal.Me, Ko-fi, or Stripe Payment Li
 // Check the count anytime: https://abacus.jasoncameron.dev/get/christmasmoviewheel-2026/tip-jar-clicks
 const TIP_COUNTER_UP_URL = "https://abacus.jasoncameron.dev/hit/christmasmoviewheel-2026/tip-jar-clicks";
 
+// Check page visits anytime: https://abacus.jasoncameron.dev/get/christmasmoviewheel-2026/page-visits
+const VISIT_COUNTER_UP_URL = "https://abacus.jasoncameron.dev/hit/christmasmoviewheel-2026/page-visits";
+try { fetch(VISIT_COUNTER_UP_URL, { keepalive: true, mode: "cors" }).catch(function () {}); } catch (e) {}
+
 function tipJarClick() {
   // Count the tap without blocking the page
   try { fetch(TIP_COUNTER_UP_URL, { keepalive: true, mode: "cors" }).catch(function () {}); } catch (e) {}
