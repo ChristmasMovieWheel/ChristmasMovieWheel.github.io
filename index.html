@@ -132,7 +132,7 @@
   <button id="sfx-btn" class="small" onclick="toggleSfx()">🔔 Sounds: On</button>
   <div id="result">Ready to spin!</div>
   <div id="tipjar-wrap">
-    <button id="tipjar-btn" class="tipjar" type="button" onclick="tipJarClick()">&#129689; Tip Jar</button>
+    <button id="tipjar-btn" class="tipjar" type="button" onclick="tipJarClick()">🍪 Tip Jar</button>
   </div>
 
   <div id="tip-modal" role="dialog" aria-modal="true" aria-labelledby="tip-modal-text" onclick="if (event.target === this) closeTipModal()">
@@ -219,6 +219,51 @@ let musicTimer = null;
 let musicNodes = [];
 let musicGain = null;
 
+let audioUnlocked = false;
+let silentAudioEl = null;
+const SILENT_WAV = "data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+
+function setPlaybackSession() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch (e) {}
+}
+
+function ensureSilentAudioEl() {
+  if (silentAudioEl) return silentAudioEl;
+  silentAudioEl = document.getElementById('ios-audio-unlock');
+  if (!silentAudioEl) {
+    silentAudioEl = document.createElement('audio');
+    silentAudioEl.id = 'ios-audio-unlock';
+    document.body.appendChild(silentAudioEl);
+  }
+  silentAudioEl.setAttribute('playsinline', '');
+  silentAudioEl.setAttribute('webkit-playsinline', '');
+  silentAudioEl.preload = 'auto';
+  silentAudioEl.src = SILENT_WAV;
+  silentAudioEl.loop = false;
+  silentAudioEl.volume = 0.01;
+  return silentAudioEl;
+}
+
+function playSilentBuffer(c) {
+  try {
+    const buf = c.createBuffer(1, 1, c.sampleRate || 22050);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.connect(c.destination);
+    src.start(0);
+  } catch (e) {}
+}
+
+function playSilentHtmlAudio() {
+  try {
+    const el = ensureSilentAudioEl();
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(function () {});
+  } catch (e) {}
+}
+
 function getCtx() {
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -226,9 +271,38 @@ function getCtx() {
     musicGain.gain.value = 0.18;
     musicGain.connect(audioCtx.destination);
   }
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+    try { audioCtx.resume(); } catch (e) {}
+  }
   return audioCtx;
 }
+
+function unlockAudio() {
+  setPlaybackSession();
+  const c = getCtx();
+  if (c.state === 'suspended' || c.state === 'interrupted') {
+    try { c.resume(); } catch (e) {}
+  }
+  if (!audioUnlocked) {
+    playSilentBuffer(c);
+    playSilentHtmlAudio();
+    audioUnlocked = true;
+  }
+  return c;
+}
+
+function bindAudioUnlockGestures() {
+  const unlock = function () { unlockAudio(); };
+  ['touchstart', 'pointerdown', 'click'].forEach(function (evt) {
+    document.addEventListener(evt, unlock, { capture: true, passive: true });
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
+      try { audioCtx.resume(); } catch (e) {}
+    }
+  });
+}
+bindAudioUnlockGestures();
 
 function tone(freq, start, dur, type, vol, dest) {
   const c = getCtx();
@@ -324,22 +398,26 @@ function scheduleMusic() {
 }
 
 function toggleMusic() {
+  unlockAudio();
   musicOn = !musicOn;
   document.getElementById('music-btn').textContent = musicOn ? '🎵 Music: On' : '🎵 Music: Off';
   if (musicOn) {
-    getCtx();
     scheduleMusic();
   } else {
     clearTimeout(musicTimer);
-    const now = audioCtx.currentTime;
-    musicNodes.forEach(o => { try { o.stop(now); } catch (e) {} });
+    if (audioCtx) {
+      const now = audioCtx.currentTime;
+      musicNodes.forEach(o => { try { o.stop(now); } catch (e) {} });
+    }
     musicNodes = [];
   }
 }
 
 function toggleSfx() {
+  unlockAudio();
   sfxOn = !sfxOn;
   document.getElementById('sfx-btn').textContent = sfxOn ? '🔔 Sounds: On' : '🔕 Sounds: Off';
+  if (sfxOn) playTick();
 }
 
 function pointerIndex() {
@@ -452,6 +530,7 @@ function drawWheel() {
 
 function spin() {
   if (isSpinning) return;
+  unlockAudio();
   isSpinning = true;
   document.getElementById('result').innerHTML = 'Spinning...';
   playSpinStart();
